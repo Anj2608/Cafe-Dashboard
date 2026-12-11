@@ -94,28 +94,197 @@ async function createOrderWithCode(orderData) {
 }
 
 // CREATE ORDER API - POST
+// const addOrder = async (req, res) => {
+//   try {
+//     const { table_number, items } = req.body;
+
+//     if (!validateTable(table_number)) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "table number must be between 01 to 10",
+//       });
+//     }
+
+//     const calculated = await buildOrderItems(items);
+
+//     const order = await createOrderWithCode({
+//       table_number,
+//       ...calculated,
+//     });
+
+//     return res.status(201).json({
+//       success: true,
+//       message: "Order placed successfully",
+//       data: order,
+//     });
+//   } catch (error) {
+//     return res.status(400).json({
+//       success: false,
+//       message: error.message,
+//     });
+//   }
+// };
+
+
+// const addOrder = async (req, res) => {
+//   try {
+//     const { table_number, items } = req.body;
+
+//     if (!validateTable(table_number)) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Table number must be between 01 and 10",
+//       });
+//     }
+
+//     // Validate and calculate new items using database prices
+//     const calculated = await buildOrderItems(items);
+
+//     // Find an existing active order for this table
+//     let order = await Order.findOne({
+//       table_number,
+//       order_status: "placed",
+//     }).sort({ createdAt: -1 });
+
+//     // If an active order exists, add new items to it
+//     if (order) {
+//       if (order.currency !== calculated.currency) {
+//         return res.status(400).json({
+//           success: false,
+//           message: "Currency does not match the existing order",
+//         });
+//       }
+
+//       calculated.items.forEach((newItem) => {
+//         const existingItem = order.items.find(
+//           (item) => String(item.menuId) === String(newItem.menuId)
+//         );
+
+//         if (existingItem) {
+//           existingItem.quantity += newItem.quantity;
+//           existingItem.subtotal =
+//             existingItem.quantity * existingItem.unitPrice;
+//         } else {
+//           order.items.push(newItem);
+//         }
+//       });
+
+//       // Recalculate the complete order total
+//       order.total = order.items.reduce(
+//         (sum, item) => sum + item.subtotal,
+//         0
+//       );
+
+//       // New dishes require another demo payment confirmation
+//       order.payment_status = "unpaid";
+
+//       await order.save();
+
+//       return res.status(200).json({
+//         success: true,
+//         message: "Items added to your existing order",
+//         data: order,
+//         isExistingOrder: true,
+//       });
+//     }
+
+//     // No active order: create a new order number
+//     order = await createOrderWithCode({
+//       table_number,
+//       ...calculated,
+//       payment_status: "unpaid",
+//     });
+
+//     return res.status(201).json({
+//       success: true,
+//       message: "New order created",
+//       data: order,
+//       isExistingOrder: false,
+//     });
+//   } catch (error) {
+//     return res.status(400).json({
+//       success: false,
+//       message: error.message,
+//     });
+//   }
+// };
+
 const addOrder = async (req, res) => {
   try {
-    const { table_number, items } = req.body;
+    const { table_number, items: requestedItems } = req.body;
 
-    if (!validateTable(table_number)) {
+    const validTables = [
+      "01", "02", "03", "04", "05",
+      "06", "07", "08", "09", "10",
+    ];
+
+    if (!validTables.includes(table_number)) {
       return res.status(400).json({
         success: false,
-        message: "table number must be between 01 to 10",
+        message: "Invalid table number",
       });
     }
 
-    const calculated = await buildOrderItems(items);
+    // Validate menu items and calculate trusted prices
+    const { items, currency, total } =
+      await buildOrderItems(requestedItems);
 
-    const order = await createOrderWithCode({
-  table_number,
-  ...calculated,
-});
+    // Find the existing active order
+    let order = await Order.findOne({
+      table_number,
+      order_status: "placed",
+    }).sort({ createdAt: -1 });
+
+    if (order) {
+      // Add new dishes to the existing order
+      items.forEach((newItem) => {
+        const existingItem = order.items.find(
+          (item) =>
+            String(item.menuId) === String(newItem.menuId)
+        );
+
+        if (existingItem) {
+          existingItem.quantity += newItem.quantity;
+          existingItem.subtotal =
+            existingItem.quantity * existingItem.unitPrice;
+        } else {
+          order.items.push(newItem);
+        }
+      });
+
+      order.total = order.items.reduce(
+        (sum, item) => sum + item.subtotal,
+        0
+      );
+
+      // Additional dishes mean the updated bill is unpaid
+      order.payment_status = "unpaid";
+
+      await order.save();
+
+      return res.status(200).json({
+        success: true,
+        message: "Items added to existing order",
+        data: order,
+        isExistingOrder: true,
+      });
+    }
+
+    // No active order: create a new order number
+    order = await createOrderWithCode({
+      table_number,
+      items,
+      currency,
+      total,
+      order_status: "placed",
+      payment_status: "unpaid",
+    });
 
     return res.status(201).json({
       success: true,
-      message: "Order placed successfully",
+      message: "New order created",
       data: order,
+      isExistingOrder: false,
     });
   } catch (error) {
     return res.status(400).json({
@@ -124,6 +293,7 @@ const addOrder = async (req, res) => {
     });
   }
 };
+
 
 // GET ORDER - GET API
 const getOrders = async (req, res) => {
@@ -266,4 +436,49 @@ const deleteOrder = async (req, res) => {
   }
 };
 
-module.exports = { addOrder, getOrders, getOrder, updateOrder, deleteOrder };
+
+const confirmDemoPayment = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid order ID",
+      });
+    }
+
+    const order = await Order.findById(id);
+
+    if (!order) {
+      return res.status(404).json({
+        success: false,
+        message: "Order not found",
+      });
+    }
+
+    if (order.order_status !== "placed") {
+      return res.status(400).json({
+        success: false,
+        message: "This order is no longer active",
+      });
+    }
+
+    order.payment_status = "paid";
+    await order.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Demo payment successful",
+      data: order,
+    });
+  } catch (error) {
+    return res.status(400).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+
+module.exports = { addOrder, getOrders, getOrder, updateOrder, deleteOrder, confirmDemoPayment };

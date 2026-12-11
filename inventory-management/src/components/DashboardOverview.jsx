@@ -17,6 +17,7 @@ import {
 
 export default function DashboardOverview() {
   const [expenses, setExpenses] = useState([]);
+  const [orders, setOrders] = useState([]);
 
   const COLORS = [
     "#e1531f",
@@ -47,7 +48,26 @@ export default function DashboardOverview() {
       }
     };
 
+    const fetchOrders = async () => {
+      try {
+        const response = await fetch(`${config.API_BASE_URL}/order`);
+
+        if (!response.ok) {
+          throw new Error("Failed to fetch orders");
+        }
+
+        const result = await response.json();
+
+        if (result.success) {
+          setOrders(result.data);
+        }
+      } catch (error) {
+        console.error("Error fetching orders:", error);
+      }
+    };
+
     fetchExpense();
+    fetchOrders();
   }, []);
 
   // Total Expense
@@ -68,6 +88,31 @@ export default function DashboardOverview() {
       );
     })
     .reduce((total, expense) => total + Number(expense.amount), 0);
+
+  // const thisMonthRevenue = orders
+  //   .filter((order) => {
+  //     const orderDate = new Date(order.createdAt);
+
+  //     return (
+  //       order.payment_status === "paid" &&
+  //       orderDate.getMonth() === currentDate.getMonth() &&
+  //       orderDate.getFullYear() === currentDate.getFullYear()
+  //     );
+  //   })
+  //   .reduce((total, order) => total + Number(order.total), 0);
+
+  const thisMonthRevenue = orders
+  .filter((order) => {
+    const orderDate = new Date(order.createdAt);
+
+    return (
+      order.order_status === "completed" &&
+      !Number.isNaN(orderDate.getTime()) &&
+      orderDate.getMonth() === currentDate.getMonth() &&
+      orderDate.getFullYear() === currentDate.getFullYear()
+    );
+  })
+  .reduce((total, order) => total + Number(order.total || 0), 0);
 
   // Category-wise expenses
   const categoryData = Object.values(
@@ -126,6 +171,11 @@ export default function DashboardOverview() {
         <DashboardCard
           title="This Month"
           amount={`₹${thisMonthExpense.toLocaleString()}`}
+        />
+
+        <DashboardCard
+          title="Monthly Revenue"
+          amount={`₹${thisMonthRevenue.toLocaleString("en-IN")}`}
         />
       </div>
       {/* Charts */}

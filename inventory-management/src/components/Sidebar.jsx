@@ -20,6 +20,11 @@ export default function Sidebar({activeTab , setActiveTab}) {
       name: "Expenses",
       icon: "💰",
     },
+    {
+      id: "revenue",
+      name: "Revenue Management",
+      icon: "📈",
+    },
     
     // {
     //   id: "categories",

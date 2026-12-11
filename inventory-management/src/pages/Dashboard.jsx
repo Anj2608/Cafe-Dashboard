@@ -7,6 +7,7 @@ import Report from "./Report";
 import Categories from "./Categories";
 import MenuManagement from "./MenuManagement";
 import Orders from "./Orders";
+import Revenue from "./Revenue";
 
 export default function Dashboard() {
   const [activeTab, setActiveTab] = useState("dashboard");
@@ -24,12 +25,16 @@ export default function Dashboard() {
 
       case "expenses":
         return <Expenses />;
+      
+      case "revenue":
+        return <Revenue/>;
 
       case "categories":
         return <Categories />;
 
       case "report":
         return <Report />;
+
 
       default:
         return <DashboardOverview />;
