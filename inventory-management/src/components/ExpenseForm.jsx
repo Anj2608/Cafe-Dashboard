@@ -33,7 +33,7 @@ export default function ExpenseForm({ onExpenseAdded }) {
       }
 
       const data = await response.json();
-      // console.log(data);
+      console.log(data);
 
       onExpenseAdded();
 
